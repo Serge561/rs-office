@@ -198,12 +198,12 @@ class Application(PlaceMixin, CreatorMixin, UpdaterMixin):
     )
     occasional_cause = models.TextField(
         "Уточнение сведений об услуге",
-        max_length=127,
+        max_length=255,
         blank=True,
     )
     occasional_cause_en = models.TextField(
         "Уточнение сведений об услуге на английском",
-        max_length=127,
+        max_length=255,
         blank=True,
     )
     survey_object = models.CharField(

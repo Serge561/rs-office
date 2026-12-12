@@ -54,10 +54,14 @@ TEMPLATES = {
     "T43034B": "810_3_4_b.docx",
     "T43035": "810_3_5.docx",
     "T43035B": "810_3_5_b.docx",
+    "T43035VC": "810_3_5_v_cn.docx",  # form for chinese branch_vessels
+    "T43035PC": "810_3_5_p_cn.docx",  # form for chinese branch_products
     "T81011": "810_1_1.docx",
     "T81011E": "810_1_1_en.docx",
+    "T81011C": "810_1_1_cn.docx",  # form for chinese branch
     "T81012P": "810_1_2_p.docx",
     "T81012PE": "810_1_2_p_en.docx",
+    "T81012PC": "810_1_2_p_cn.docx",  # form for chinese branch_products
     "T81012S": "810_1_2_s.docx",
     "T81012SE": "810_1_2_s_en.docx",
     "T81012W": "810_1_2_w.docx",
@@ -88,9 +92,15 @@ def get_docx_template(
                 | Application.SurveyCode.C00011
             ):  # noqa: E501
                 if report_type == AGREEMENT_APPLICATION:
-                    template = TEMPLATES["T81011E"]
+                    if rs_branch == "266":
+                        template = TEMPLATES["T81011C"]
+                    else:
+                        template = TEMPLATES["T81011E"]
                 elif report_type == ACCEPTANCE:
-                    template = TEMPLATES["T43035"]
+                    if rs_branch == "266":
+                        template = TEMPLATES["T43035VC"]
+                    else:
+                        template = TEMPLATES["T43035"]
                 else:
                     template = TEMPLATES["LISTREGI"]
             case Application.SurveyCode.C00002:
@@ -112,9 +122,15 @@ def get_docx_template(
                     template = TEMPLATES["T43035"]
             case Application.SurveyCode.C00015:
                 if report_type == AGREEMENT_APPLICATION:
-                    template = TEMPLATES["T81012PE"]
+                    if rs_branch == "266":
+                        template = TEMPLATES["T81012PC"]
+                    else:
+                        template = TEMPLATES["T81012PE"]
                 else:
-                    template = TEMPLATES["T43035"]
+                    if rs_branch == "266":
+                        template = TEMPLATES["T43035PC"]
+                    else:
+                        template = TEMPLATES["T43035"]
             case Application.SurveyCode.C00101 | Application.SurveyCode.C00009:
                 if report_type == AGREEMENT_APPLICATION:
                     template = TEMPLATES["T81012WE"]
@@ -277,7 +293,7 @@ def get_proxy_en(proxy_value):
         case Employee.ProxyType.REGISTERCERT:
             result = "Certificate of registry"
         case Employee.ProxyType.MMCRF:
-            result = "Merchant shipping code (MSC RF)"
+            result = "Merchant shipping code of the RF"
         case _:
             return ""
     return result
@@ -451,7 +467,7 @@ def get_form_type_en(f_type):
         case Form.FormType.ANN:
             result = "Annex"
         case Form.FormType.ATL:
-            result = "According to list"
+            result = "According to record of documents"
         case Form.FormType.CER:
             result = "Certificate"
         case Form.FormType.CHE:
@@ -613,9 +629,12 @@ def replace_dollar_by_rnb(curr_in_words_input):
 def get_sum_in_words(netto: Decimal, currency_code, tax=None):
     """Сумма прописью: российский рубль, евро, доллар США,
     китайский юань, белорусский рубль."""
-    VAT_RATE = 0.22
+    VAT_RATE = 0.22  # vat rate in Russia
+    VAT_RATE_CN = 0.06  # vat rate in China
     vat = round(netto * Decimal(VAT_RATE), 2)
+    vat_cn = round(netto * Decimal(VAT_RATE_CN), 2)
     brutto = round(netto + vat, 2)
+    brutto_cn = round(netto + vat_cn, 2)
     match currency_code:
         case BankAccount.Currency.RUB:
             netto_formatted = moneyfmt(netto, sep=" ", dp=",")
@@ -640,6 +659,8 @@ def get_sum_in_words(netto: Decimal, currency_code, tax=None):
         # noqa: E501
         case BankAccount.Currency.CNY:
             netto_formatted = moneyfmt(netto, curr="¥", sep=" ")
+            vat_formatted = moneyfmt(vat_cn, curr="¥", sep=" ")
+            brutto_formatted = moneyfmt(brutto_cn, curr="¥", sep=" ")
             num_in_words_ru = num2words(
                 netto,
                 lang="ru",
@@ -655,7 +676,19 @@ def get_sum_in_words(netto: Decimal, currency_code, tax=None):
                 cents=False,
                 currency="USD",
             )
-            result = f"{netto_formatted} ({replace_dollar_by_rnb(num_in_words_ru)} / {replace_dollar_by_rnb(num_in_words_en)})"  # noqa: E501ф
+            # result = f"{netto_formatted} ({replace_dollar_by_rnb(num_in_words_ru)} / {replace_dollar_by_rnb(num_in_words_en)})"  # noqa: E501ф
+            if tax is None:
+                result = f"{netto_formatted} ({replace_dollar_by_rnb(num_in_words_ru)} / {replace_dollar_by_rnb(num_in_words_en)})"  # noqa: E501ф
+            elif tax == "vat":
+                result = f"{vat_formatted} ({replace_dollar_by_rnb(num_in_words_ru)} / {replace_dollar_by_rnb(num_in_words_en)})"  # noqa: E501ф
+            elif tax == "short_netto":
+                result = f"{netto_formatted}"
+            elif tax == "short_vat_cn":
+                result = f"{vat_formatted}"
+            elif tax == "short_brutto_cn":
+                result = f"{brutto_formatted}"
+            else:
+                result = f"{brutto_formatted} ({replace_dollar_by_rnb(num_in_words_ru)} / {replace_dollar_by_rnb(num_in_words_en)})"  # noqa: E501ф
         case BankAccount.Currency.BYN:
             netto_formatted = moneyfmt(netto, sep=" ", dp=",")
             vat_formatted = moneyfmt(vat, sep=" ", dp=",")
@@ -729,6 +762,8 @@ def get_register_signer_proxy(poa_number, poa_date, rs_branch):
     языке и двуязычной форме в зависимости от филиала."""
     if rs_branch in RS_RU_BRANCHES:
         return f"Доверенности № {poa_number} от {is_none(poa_date)}"
+    if not poa_number.strip():
+        return "Устава / Statute"
     return f"Доверенности / Power of attorney № {poa_number} от/dd {is_none(poa_date)}"  # noqa: E501
 
 
@@ -862,6 +897,7 @@ def print_docs(request, **kwargs):
             application, branch_number, button_name
         ),  # noqa: E501
         "survey_object": get_survey_object(application.survey_object, application.get_survey_object_display(), branch_number),  # type: ignore # noqa: E501
+        "survey_code": f"{application.survey_code} - {application.get_survey_code_display()}",  # type: ignore # noqa: E501
         "city": get_port_or_address(application.city, branch_number),
         "date": application.date.strftime("%d.%m.%Y"),
         "company": company,
@@ -872,6 +908,7 @@ def print_docs(request, **kwargs):
         "previous_survey_date": is_none(application.vesselextrainfo.previous_survey_date),  # type: ignore # noqa: E501
         "last_psc_inspection": f"{is_none(application.vesselextrainfo.last_psc_inspection_date)} {is_none(application.vesselextrainfo.last_psc_inspection_result)}",  # type: ignore # noqa: E501
         "currency": company.bank_accounts.filter(current_bankaccount=True).first().account_currency,  # type: ignore # noqa: E501
+        "rs_branch_currency": rs_branch.bank_accounts.filter(current_bankaccount=True).first().account_currency,  # type: ignore # noqa: E501
         "postal_address_rs": rs_branch.addresses.first(),  # type: ignore # noqa: E501
         "legal_address_rs": is_legal_address_same(rs_branch.addresses.first().is_same, rs_branch.addresses.first(), branch_number, rs_branch.addresses.last()),  # type: ignore # noqa: E501
         "inn_rs": is_none(rs_branch.inn),  # type: ignore
@@ -912,11 +949,14 @@ def print_docs(request, **kwargs):
         "surveyor_proxy": get_register_signer_proxy(request.user.proxy_number, request.user.proxy_date, branch_number),  # type: ignore # noqa: E501
         "applicant_nominative": get_surveyor_or_applicant(application.applicant_signer.position, application.applicant_signer.second_name, application.applicant_signer.first_name, application.applicant_signer.patronymic_name, branch_number, application.applicant_signer.position_en),  # type: ignore # noqa: E501
         "issued_docs": get_issued_docs(application.documents, application.survey_code, application.completion_date, branch_number),  # type: ignore # noqa: E501
-        "service_cost": get_sum_in_words(application.account.service_cost, company.bank_accounts.filter(current_bankaccount=True).first().account_currency),  # type: ignore # noqa: E501
-        "tax": get_sum_in_words(application.account.service_cost, company.bank_accounts.filter(current_bankaccount=True).first().account_currency, "vat"),  # type: ignore # noqa: E501
-        "total": get_sum_in_words(application.account.service_cost, company.bank_accounts.filter(current_bankaccount=True).first().account_currency, "total"),  # type: ignore # noqa: E501
-        "short_tax": get_sum_in_words(application.account.service_cost, company.bank_accounts.filter(current_bankaccount=True).first().account_currency, "short_vat"),  # type: ignore # noqa: E501
-        "short_total": get_sum_in_words(application.account.service_cost, company.bank_accounts.filter(current_bankaccount=True).first().account_currency, "short_brutto"),  # type: ignore # noqa: E501
+        "service_cost": get_sum_in_words(application.account.service_cost, rs_branch.bank_accounts.filter(current_bankaccount=True).first().account_currency),  # type: ignore # noqa: E501
+        "tax": get_sum_in_words(application.account.service_cost, rs_branch.bank_accounts.filter(current_bankaccount=True).first().account_currency, "vat"),  # type: ignore # noqa: E501
+        "total": get_sum_in_words(application.account.service_cost, rs_branch.bank_accounts.filter(current_bankaccount=True).first().account_currency, "total"),  # type: ignore # noqa: E501
+        "short_service_cost": get_sum_in_words(application.account.service_cost, rs_branch.bank_accounts.filter(current_bankaccount=True).first().account_currency, "short_netto"),  # type: ignore # noqa: E501
+        "short_tax": get_sum_in_words(application.account.service_cost, rs_branch.bank_accounts.filter(current_bankaccount=True).first().account_currency, "short_vat"),  # type: ignore # noqa: E501
+        "short_total": get_sum_in_words(application.account.service_cost, rs_branch.bank_accounts.filter(current_bankaccount=True).first().account_currency, "short_brutto"),  # type: ignore # noqa: E501
+        "short_tax_cn": get_sum_in_words(application.account.service_cost, rs_branch.bank_accounts.filter(current_bankaccount=True).first().account_currency, "short_vat_cn"),  # type: ignore # noqa: E501
+        "short_total_cn": get_sum_in_words(application.account.service_cost, rs_branch.bank_accounts.filter(current_bankaccount=True).first().account_currency, "short_brutto_cn"),  # type: ignore # noqa: E501
         # "surveyor_signer": f"{request.user.first_name[0]}. {request.user.patronymic_name[0]}. {request.user.last_name}",  # type: ignore # noqa: E501
         "surveyor_signer": get_signer(request.user.first_name, request.user.last_name, branch_number, True, request.user.patronymic_name, request.user.first_name_en, request.user.last_name_en),  # type: ignore # noqa: E501
         # for document checking sheet

@@ -272,7 +272,7 @@ class Company(CreatorMixin, UpdaterMixin):
     )  # noqa: E501
     phone_number = PhoneNumberField("Телефон", blank=True)
     email = models.EmailField("Адрес электронной почты", blank=True)
-    inn = models.CharField("ИНН", max_length=12, blank=True)
+    inn = models.CharField("ИНН", max_length=18, blank=True)
     kpp = models.CharField("КПП", max_length=9, blank=True)
     ogrn = models.CharField("ОГРН", max_length=15, blank=True)
     responsible_offices = models.ManyToManyField(
@@ -524,7 +524,7 @@ class BankAccount(UpdaterMixin):
                 commerce_account_str = f"р/с {self.bank_account}, {self.bank}, БИК {self.bank.bic} к/с {self.bank.correspondent_account}"  # type: ignore # noqa: E501
                 return commerce_account_str
             if self.account_currency == self.Currency.CNY:
-                china_account_str = f"{self.bank}\nAdd. bank: {self.bank.extra_info}\nSwift code: {self.bank.swift_code}\nAccount No.: {self.bank_account}\nCNAPS code: {self.bank.correspondent_account}"  # type: ignore # noqa: E501
+                china_account_str = f"{self.bank}\nAdd. bank: {self.bank.extra_info}\nSwift code: {self.bank.bic}\nAccount No.: {self.bank_account}\nCNAPS code: {self.bank.correspondent_account}"  # type: ignore # noqa: E501
                 return china_account_str
             return f"IBAN {self.bank_account}, {self.bank}, BIC {self.bank.bic}"  # type: ignore # noqa: E501
         if str(self.company)[:2] != "РС":
